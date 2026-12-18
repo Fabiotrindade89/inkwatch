@@ -159,6 +159,47 @@ test('planVsExecution: a planned "npm run build" is not satisfied by another scr
   assert.deepEqual(c.map((x) => x.ran), [true, true]);
 });
 
+test('planVsExecution: preserves flagged commands and matches package scripts by name', () => {
+  const cases = [
+    ['tsc --noEmit', 'tsc -p packages/other', false],
+    ['node --version', 'node server.mjs', false],
+    ['pytest -x', 'pytest tests/other.py', false],
+    ['eslint --fix', 'eslint src', false],
+    ['docker run -it ubuntu bash', 'docker run --rm -v a:b ubuntu bash', true],
+    ['npm run build', 'npm run --prefix web build', true],
+    ['tsc --noEmit', 'cd web && tsc --noEmit', true],
+    ['node --version', 'node --version', true],
+    ['pytest -x', 'pytest -x', true],
+    ['eslint --fix', 'eslint --fix', true],
+    ['npm run build', 'npm run --prefix=web build', true],
+    ['npm run build', 'npm run lint -- build', false],
+    ['npm run build', 'npm run lint build', false],
+    ['npm run build', 'npm run --prefix build lint', false],
+    ['npm run build', 'npm run --prefix build && echo build', false],
+    ['npm run --prefix web build', 'npm run build', true],
+    ['pnpm run build', 'pnpm run lint -- build', false],
+    ['yarn run build', 'yarn run -s build', true],
+    ['bun run build', 'bun run lint', false],
+    ['npm -s run build', 'npm run lint', false],
+    ['npm run build', 'npm -s run build', true],
+    ['npm run build', 'npm --prefix web run build', true],
+    ['npm run build', 'npm run -w web build', true],
+    ['npm run build', 'npm run --workspace build lint', false],
+    ['npm run build', 'npm run --userconfig build lint', false],
+    ['npm run --prefix', 'npm run lint', false],
+    ['npm run build', 'npm run --prefix "my build" lint', false],
+    ['npm run build', 'npm run --prefix "my app" build', true],
+    ['npm run build', 'npm run --prefix="build dir" lint', false],
+    ['npm run build', 'npm run --prefix="my app" build', true],
+  ];
+  for (const [planned, actual, expected] of cases) {
+    const plan = '```bash\n' + planned + '\n```';
+    const result = planVsExecution(plan, [{ ts: 1, kind: 'bash', cmd: actual }]).commands;
+    assert.equal(result.length, 1, planned);
+    assert.equal(result[0].ran, expected, planned + ' vs ' + actual);
+  }
+});
+
 // ---------------- transcript ----------------
 const line = (o) => JSON.stringify(o) + '\n';
 const asst = (id, content, extra = {}) => line({ type: 'assistant', isSidechain: false, message: { id, role: 'assistant', content }, ...extra });
