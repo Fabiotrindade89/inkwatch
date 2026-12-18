@@ -141,6 +141,24 @@ test('planVsExecution: touched, untouched, outside the plan, commands', () => {
   assert.deepEqual(c.commands.map((x) => [x.cmd, x.ran]).sort(), [['npm run lint', false], ['npm test', true]]);
 });
 
+test('planVsExecution: a planned "npm run build" is not satisfied by another script', () => {
+  const plan = '```bash\nnpm run build\n```\n';
+  const ran = (cmd) => planVsExecution(plan, [{ ts: 1, kind: 'bash', cmd }]).commands[0].ran;
+  assert.equal(ran('npm run lint'), false);
+  assert.equal(ran('npm run build-docs'), false);
+  assert.equal(ran('cd web && npm run build'), true);
+  assert.equal(ran('cd web&&npm run build'), true);
+  assert.equal(ran('npm run build 2>&1 | tail'), true);
+  assert.equal(ran('npm run build -- --prod'), true);
+  assert.equal(ran('npm run -s build'), true);
+  assert.equal(ran('bash -c "npm run build"'), true);
+  // the two-word fallback still accepts the same command with fewer flags
+  const c = planVsExecution('Run `npm test -- --coverage` and `cargo run --release`', [
+    { ts: 1, kind: 'bash', cmd: 'npm test' }, { ts: 2, kind: 'bash', cmd: 'cargo run' },
+  ]).commands;
+  assert.deepEqual(c.map((x) => x.ran), [true, true]);
+});
+
 // ---------------- transcript ----------------
 const line = (o) => JSON.stringify(o) + '\n';
 const asst = (id, content, extra = {}) => line({ type: 'assistant', isSidechain: false, message: { id, role: 'assistant', content }, ...extra });
