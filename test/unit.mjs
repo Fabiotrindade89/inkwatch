@@ -200,6 +200,17 @@ test('planVsExecution: preserves flagged commands and matches package scripts by
   }
 });
 
+test('planVsExecution: the very same command line always counts as run', () => {
+  // options the matcher does not know must not turn an identical run into "not run"
+  for (const cmd of ['pnpm run -r build', 'pnpm run --filter web build', 'npm run -ws build', 'npm run --loglevel error build', 'yarn run --cwd web build']) {
+    const result = planVsExecution('```bash\n' + cmd + '\n```', [{ ts: 1, kind: 'bash', cmd }]).commands;
+    assert.deepEqual(result, [{ cmd, ran: true }], cmd);
+  }
+  // and the unknown option still does not make another script count
+  const other = planVsExecution('```bash\npnpm run -r build\n```', [{ ts: 1, kind: 'bash', cmd: 'pnpm run -r lint' }]).commands;
+  assert.equal(other[0].ran, false);
+});
+
 // ---------------- transcript ----------------
 const line = (o) => JSON.stringify(o) + '\n';
 const asst = (id, content, extra = {}) => line({ type: 'assistant', isSidechain: false, message: { id, role: 'assistant', content }, ...extra });
